@@ -7,9 +7,10 @@ from pathlib import Path
 from uuid import uuid4
 
 from app.core.config import settings
+from app.tts_config import DEFAULT_CHINESE_VOICE, DEFAULT_ENGLISH_VOICE
 
-CHINESE_VOICE = "zh-CN-XiaoxiaoNeural"
-ENGLISH_VOICE = "en-US-JennyNeural"
+CHINESE_VOICE = DEFAULT_CHINESE_VOICE
+ENGLISH_VOICE = DEFAULT_ENGLISH_VOICE
 QUOTED_ENGLISH_RE = re.compile(
     r"""(?P<open>["“])\s*(?P<text>[A-Za-z][A-Za-z0-9 .,!?'":;\-]*?)\s*(?P<close>["”])"""
 )
@@ -23,6 +24,7 @@ LINE_MEASURE_RE = re.compile(
 class TTSRequest:
     text: str
     voice: str = CHINESE_VOICE
+    secondary_voice: str = ENGLISH_VOICE
     speed: int = 100
 
 
@@ -42,8 +44,12 @@ def normalize_spoken_text(text: str) -> str:
     return LINE_MEASURE_RE.sub(lambda match: f"{match.group('prefix')}航", text)
 
 
-def build_tts_segments(text: str, default_voice: str) -> tuple[TTSSegment, ...]:
-    if default_voice != CHINESE_VOICE or not any("\u3400" <= char <= "\u9fff" for char in text):
+def build_tts_segments(
+    text: str,
+    default_voice: str,
+    secondary_voice: str = ENGLISH_VOICE,
+) -> tuple[TTSSegment, ...]:
+    if not any("\u3400" <= char <= "\u9fff" for char in text):
         return (TTSSegment(text=normalize_spoken_text(text), voice=default_voice),)
 
     segments: list[TTSSegment] = []
@@ -51,13 +57,13 @@ def build_tts_segments(text: str, default_voice: str) -> tuple[TTSSegment, ...]:
     for match in QUOTED_ENGLISH_RE.finditer(text):
         chinese_text = normalize_spoken_text(text[start : match.start()]).strip()
         if chinese_text:
-            segments.append(TTSSegment(text=chinese_text, voice=CHINESE_VOICE))
-        segments.append(TTSSegment(text=match.group("text").strip(), voice=ENGLISH_VOICE))
+            segments.append(TTSSegment(text=chinese_text, voice=default_voice))
+        segments.append(TTSSegment(text=match.group("text").strip(), voice=secondary_voice))
         start = match.end()
 
     chinese_tail = normalize_spoken_text(text[start:]).strip()
     if chinese_tail:
-        segments.append(TTSSegment(text=chinese_tail, voice=CHINESE_VOICE))
+        segments.append(TTSSegment(text=chinese_tail, voice=default_voice))
     return tuple(segments) or (TTSSegment(text=normalize_spoken_text(text), voice=default_voice),)
 
 
@@ -254,7 +260,11 @@ class EdgeTTSProvider(TTSProvider):
         settings.audio_dir.mkdir(parents=True, exist_ok=True)
         audio_path = settings.audio_dir / f"{uuid4()}.mp3"
         rate, pitch = self.infer_prosody(request.text, request.speed)
-        segments = build_tts_segments(request.text, request.voice)
+        segments = build_tts_segments(
+            request.text,
+            request.voice,
+            request.secondary_voice,
+        )
 
         async def save_audio() -> None:
             if len(segments) == 1:
@@ -288,12 +298,16 @@ class EdgeTTSProvider(TTSProvider):
         return TTSResult(audio_path=str(audio_path))
 
 
-def select_voice_for_text(text: str) -> str:
+def select_voice_for_text(
+    text: str,
+    chinese_voice: str = CHINESE_VOICE,
+    english_voice: str = ENGLISH_VOICE,
+) -> str:
     cjk_count = sum(1 for char in text if "\u3400" <= char <= "\u9fff")
     latin_count = sum(1 for char in text if char.isascii() and char.isalpha())
     if latin_count and (cjk_count == 0 or latin_count >= cjk_count * 2):
-        return ENGLISH_VOICE
-    return CHINESE_VOICE
+        return english_voice
+    return chinese_voice
 
 
 default_tts_provider = EdgeTTSProvider()

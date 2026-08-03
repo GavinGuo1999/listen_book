@@ -23,6 +23,7 @@ class AudioAsset(IdMixin, TimestampMixin, Base):
             "model_name",
             "model_version",
             "voice",
+            "secondary_voice",
             "speed",
             "text_hash",
         ),
@@ -36,6 +37,10 @@ class AudioAsset(IdMixin, TimestampMixin, Base):
     model_name: Mapped[str] = mapped_column(String(120))
     model_version: Mapped[str] = mapped_column(String(120))
     voice: Mapped[str] = mapped_column(String(120))
+    secondary_voice: Mapped[str] = mapped_column(
+        String(120),
+        default="en-US-JennyNeural",
+    )
     speed: Mapped[int] = mapped_column(Integer, default=100)
     text_hash: Mapped[str] = mapped_column(String(64), index=True)
     status: Mapped[str] = mapped_column(String(32), default=AudioStatus.PENDING.value, index=True)

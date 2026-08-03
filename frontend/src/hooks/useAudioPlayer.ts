@@ -10,6 +10,11 @@ import {
 } from "../api";
 import type { AudioAsset, BookSummary, Chapter, Sentence } from "../types";
 import { useReaderProgress } from "./useReaderProgress";
+import {
+  type SleepTimerOption,
+  type SleepTimerStopReason,
+  useSleepTimer
+} from "./useSleepTimer";
 
 const INITIAL_PREFETCH_SENTENCE_COUNT = 5;
 const PLAYBACK_PREFETCH_SENTENCE_COUNT = 8;
@@ -25,6 +30,7 @@ export function useAudioPlayer(setError: SetError) {
   const [isPlaying, setIsPlaying] = useState(false);
   const [isGeneratingAudio, setIsGeneratingAudio] = useState(false);
   const [isLoadingChapters, setIsLoadingChapters] = useState(false);
+  const [playbackNotice, setPlaybackNotice] = useState<string | null>(null);
   const [activePrefetchChapterId, setActivePrefetchChapterId] = useState<string | null>(null);
   const [audioAssetsBySentenceId, setAudioAssetsBySentenceId] = useState<
     Record<string, AudioAsset>
@@ -36,16 +42,54 @@ export function useAudioPlayer(setError: SetError) {
   const audioCacheRef = useRef<Map<string, Promise<AudioAsset>>>(new Map());
   const audioPreloadRef = useRef<Map<string, HTMLAudioElement>>(new Map());
   const prefetchingSentenceIdsRef = useRef<Set<string>>(new Set());
+  const playRequestIdRef = useRef(0);
   const progress = useReaderProgress(selectedBookId, currentSentenceId, isPlaying, audioRef);
+  const sleepTimer = useSleepTimer(stopForSleepTimer);
 
-  const flatSentences = useMemo(
-    () => chapters.flatMap((chapter) => chapter.paragraphs.flatMap((p) => p.sentences)),
+  const chapterSentences = useMemo(
+    () =>
+      chapters.map((chapter) =>
+        chapter.paragraphs.flatMap((paragraph) => paragraph.sentences)
+      ),
     [chapters]
   );
+  const flatSentences = useMemo(
+    () => chapterSentences.flat(),
+    [chapterSentences]
+  );
+  const currentSentenceIndex = flatSentences.findIndex(
+    (sentence) => sentence.id === currentSentenceId
+  );
   const currentSentence =
-    flatSentences.find((sentence) => sentence.id === currentSentenceId) ?? null;
+    currentSentenceIndex === -1 ? null : flatSentences[currentSentenceIndex];
+  const currentChapterIndex = chapterSentences.findIndex((sentences) =>
+    sentences.some((sentence) => sentence.id === currentSentenceId)
+  );
+  const currentChapterSentenceIndex =
+    currentChapterIndex === -1
+      ? -1
+      : chapterSentences[currentChapterIndex].findIndex(
+          (sentence) => sentence.id === currentSentenceId
+        );
+  const currentPositionLabel =
+    currentChapterIndex === -1 || currentChapterSentenceIndex === -1
+      ? "尚未选择句子"
+      : `${chapters[currentChapterIndex].title} · 第 ${currentChapterSentenceIndex + 1}/${chapterSentences[currentChapterIndex].length} 句`;
+  const canMovePreviousSentence = currentSentenceIndex > 0;
+  const canMoveNextSentence =
+    flatSentences.length > 0 && currentSentenceIndex < flatSentences.length - 1;
+  const canMovePreviousChapter =
+    currentChapterIndex > 0 &&
+    chapterSentences.slice(0, currentChapterIndex).some((sentences) => sentences.length > 0);
+  const canMoveNextChapter =
+    currentChapterIndex === -1
+      ? chapterSentences.some((sentences) => sentences.length > 0)
+      : chapterSentences
+          .slice(currentChapterIndex + 1)
+          .some((sentences) => sentences.length > 0);
 
   function resetContentState() {
+    playRequestIdRef.current += 1;
     audioRef.current?.pause();
     if (audioRef.current) {
       audioRef.current.removeAttribute("src");
@@ -54,6 +98,7 @@ export function useAudioPlayer(setError: SetError) {
     setCurrentSentenceId(null);
     setIsPlaying(false);
     setIsGeneratingAudio(false);
+    setPlaybackNotice(null);
     setChapters([]);
     setAudioAssetsBySentenceId({});
     setPrefetchingSentenceIds(new Set());
@@ -66,7 +111,26 @@ export function useAudioPlayer(setError: SetError) {
 
   function clear() {
     resetContentState();
+    sleepTimer.clear();
     setSelectedBookId(null);
+  }
+
+  function resetAudioPreferences() {
+    playRequestIdRef.current += 1;
+    progress.save(currentSentenceId, progress.getAudioPositionMs());
+    audioRef.current?.pause();
+    if (audioRef.current) {
+      audioRef.current.removeAttribute("src");
+      audioRef.current.load();
+    }
+    setIsPlaying(false);
+    setIsGeneratingAudio(false);
+    setAudioAssetsBySentenceId({});
+    setPrefetchingSentenceIds(new Set());
+    audioCacheRef.current.clear();
+    audioPreloadRef.current.clear();
+    prefetchingSentenceIdsRef.current.clear();
+    setPlaybackNotice("朗读设置已更新");
   }
 
   function selectUploadedBook(book: BookSummary) {
@@ -284,88 +348,173 @@ export function useAudioPlayer(setError: SetError) {
   }
 
   async function playFrom(sentence: Sentence) {
+    const requestId = ++playRequestIdRef.current;
     setCurrentSentenceId(sentence.id);
     const resumePositionMs = progress.getResumePositionMs(sentence.id);
     progress.save(sentence.id, resumePositionMs);
     setIsGeneratingAudio(true);
+    setPlaybackNotice(null);
     setError(null);
     try {
       const audio = await getSentenceAudio(sentence);
+      if (requestId !== playRequestIdRef.current) return;
       if (!audio.audio_url) throw new Error("音频还未生成完成");
       if (audioRef.current) {
         audioRef.current.src = audio.audio_url;
         audioRef.current.load();
         await seekAudio(audioRef.current, resumePositionMs);
+        if (requestId !== playRequestIdRef.current) return;
         await audioRef.current.play();
       }
+      if (requestId !== playRequestIdRef.current) return;
       progress.clearRestoredPosition();
       setIsPlaying(true);
       prefetchSentencesAfter(sentence);
     } catch (error) {
+      if (requestId !== playRequestIdRef.current) return;
       setIsPlaying(false);
       setError(error instanceof Error ? error.message : "播放失败");
     } finally {
-      setIsGeneratingAudio(false);
+      if (requestId === playRequestIdRef.current) {
+        setIsGeneratingAudio(false);
+      }
     }
   }
 
   async function moveSentence(offset: number) {
     if (flatSentences.length === 0) return;
-    const foundIndex = flatSentences.findIndex((sentence) => sentence.id === currentSentenceId);
-    const currentIndex = foundIndex === -1 ? (offset > 0 ? -1 : 0) : foundIndex;
+    const currentIndex =
+      currentSentenceIndex === -1 ? (offset > 0 ? -1 : 0) : currentSentenceIndex;
     const nextIndex = Math.min(flatSentences.length - 1, Math.max(0, currentIndex + offset));
     const sentence = flatSentences[nextIndex];
     if (isPlaying) {
       await playFrom(sentence);
     } else {
-      setCurrentSentenceId(sentence.id);
-      progress.clearRestoredPosition();
-      progress.save(sentence.id, 0);
+      selectSentenceWithoutPlayback(sentence);
+    }
+  }
+
+  async function moveChapter(offset: number) {
+    if (chapterSentences.length === 0 || offset === 0) return;
+    const direction = offset > 0 ? 1 : -1;
+    let chapterIndex =
+      currentChapterIndex === -1
+        ? direction > 0
+          ? -1
+          : chapterSentences.length
+        : currentChapterIndex;
+
+    while (true) {
+      chapterIndex += direction;
+      if (chapterIndex < 0 || chapterIndex >= chapterSentences.length) return;
+      const [sentence] = chapterSentences[chapterIndex];
+      if (!sentence) continue;
+      if (isPlaying) {
+        await playFrom(sentence);
+      } else {
+        selectSentenceWithoutPlayback(sentence);
+      }
+      return;
     }
   }
 
   async function playNextSentence() {
-    const currentIndex = flatSentences.findIndex((sentence) => sentence.id === currentSentenceId);
-    if (currentIndex === -1 || currentIndex + 1 >= flatSentences.length) {
+    if (currentSentenceIndex === -1) {
       setIsPlaying(false);
       return;
     }
-    await playFrom(flatSentences[currentIndex + 1]);
+    const currentChapter = chapterSentences[currentChapterIndex] ?? [];
+    const isChapterEnd =
+      currentChapter.length > 0 &&
+      currentChapter[currentChapter.length - 1].id === currentSentenceId;
+    if (isChapterEnd && sleepTimer.stopAtChapterEnd()) {
+      return;
+    }
+    if (currentSentenceIndex + 1 >= flatSentences.length) {
+      playRequestIdRef.current += 1;
+      progress.save(currentSentenceId, progress.getAudioPositionMs());
+      setIsPlaying(false);
+      sleepTimer.clear();
+      setPlaybackNotice("本书已播放完");
+      return;
+    }
+    await playFrom(flatSentences[currentSentenceIndex + 1]);
   }
 
   async function togglePlayback() {
     if (isPlaying) {
-      progress.save(currentSentenceId, progress.getAudioPositionMs());
-      audioRef.current?.pause();
-      setIsPlaying(false);
+      pausePlayback();
       return;
     }
     const sentence = currentSentence ?? flatSentences[0];
     if (sentence) await playFrom(sentence);
   }
 
+  function selectSentenceWithoutPlayback(sentence: Sentence) {
+    playRequestIdRef.current += 1;
+    audioRef.current?.pause();
+    setIsGeneratingAudio(false);
+    setIsPlaying(false);
+    setPlaybackNotice(null);
+    setCurrentSentenceId(sentence.id);
+    progress.clearRestoredPosition();
+    progress.save(sentence.id, 0);
+    prefetchSentencesAfter(sentence);
+  }
+
+  function pausePlayback() {
+    playRequestIdRef.current += 1;
+    progress.save(currentSentenceId, progress.getAudioPositionMs());
+    audioRef.current?.pause();
+    setIsGeneratingAudio(false);
+    setIsPlaying(false);
+  }
+
+  function stopForSleepTimer(reason: SleepTimerStopReason) {
+    pausePlayback();
+    setPlaybackNotice(
+      reason === "chapter-end" ? "已在本章结束处停止" : "睡眠定时已结束"
+    );
+  }
+
+  function setSleepTimer(option: SleepTimerOption) {
+    sleepTimer.setOption(option);
+    setPlaybackNotice(null);
+  }
+
   return {
     activePrefetchChapterId,
     audioRef,
+    canMoveNextChapter,
+    canMoveNextSentence,
+    canMovePreviousChapter,
+    canMovePreviousSentence,
     chapters,
     clear,
     currentSentence,
     currentSentenceId,
+    currentPositionLabel,
     getChapterAudioProgress,
     getSentenceAudioState,
     isGeneratingAudio,
     isLoadingChapters,
     isPlaying,
     loadChapters,
+    moveChapter,
     moveSentence,
+    playbackNotice,
     playFrom,
     playNextSentence,
     prefetchChapter,
     prefetchSentences,
+    resetAudioPreferences,
     selectBook,
     selectedBookId,
     selectUploadedBook,
     setIsPlaying,
+    setSleepTimer,
+    sleepTimerLabel: sleepTimer.label,
+    sleepTimerOption: sleepTimer.option,
     togglePlayback
   };
 }

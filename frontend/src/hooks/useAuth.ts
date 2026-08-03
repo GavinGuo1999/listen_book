@@ -1,8 +1,14 @@
 import type { FormEvent } from "react";
 import { useRef, useState } from "react";
 
-import { fetchCurrentUser, loginUser, logoutUser, registerUser } from "../api";
-import type { User } from "../types";
+import {
+  fetchCurrentUser,
+  loginUser,
+  logoutUser,
+  registerUser,
+  updateTtsSettings
+} from "../api";
+import type { TTSSettings, User } from "../types";
 
 export type AuthMode = "login" | "register";
 
@@ -14,6 +20,8 @@ export function useAuth() {
   const [authPassword, setAuthPassword] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
   const [isAuthSubmitting, setIsAuthSubmitting] = useState(false);
+  const [isTtsSettingsSaving, setIsTtsSettingsSaving] = useState(false);
+  const [ttsSettingsError, setTtsSettingsError] = useState<string | null>(null);
   const isAuthSubmittingRef = useRef(false);
 
   async function bootstrap() {
@@ -73,6 +81,21 @@ export function useAuth() {
     setCurrentUser(null);
   }
 
+  async function saveTtsSettings(settings: TTSSettings) {
+    setIsTtsSettingsSaving(true);
+    setTtsSettingsError(null);
+    try {
+      const user = await updateTtsSettings(settings);
+      setCurrentUser(user);
+      return user;
+    } catch (error) {
+      setTtsSettingsError(error instanceof Error ? error.message : "保存朗读设置失败");
+      return null;
+    } finally {
+      setIsTtsSettingsSaving(false);
+    }
+  }
+
   return {
     authError,
     authMode,
@@ -82,11 +105,14 @@ export function useAuth() {
     currentUser,
     isAuthSubmitting,
     isCheckingAuth,
+    isTtsSettingsSaving,
     logout,
+    saveTtsSettings,
     setAuthMode,
     setAuthPassword,
     setAuthUsername,
-    submit
+    submit,
+    ttsSettingsError
   };
 }
 

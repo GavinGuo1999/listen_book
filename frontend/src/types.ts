@@ -87,6 +87,15 @@ export type User = {
   display_name: string;
   is_admin: boolean;
   is_active: boolean;
+  tts_chinese_voice: string;
+  tts_english_voice: string;
+  tts_speed: number;
+};
+
+export type TTSSettings = {
+  chinese_voice: string;
+  english_voice: string;
+  speed: number;
 };
 
 export type AdminUser = User & {

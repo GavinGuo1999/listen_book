@@ -73,6 +73,20 @@ def test_build_tts_segments_switches_only_quoted_english() -> None:
     ]
 
 
+def test_build_tts_segments_uses_custom_language_voices() -> None:
+    segments = build_tts_segments(
+        "她说：“The End.”然后合上书。",
+        "zh-CN-YunxiNeural",
+        "en-GB-RyanNeural",
+    )
+
+    assert [(segment.text, segment.voice) for segment in segments] == [
+        ("她说：", "zh-CN-YunxiNeural"),
+        ("The End.", "en-GB-RyanNeural"),
+        ("然后合上书。", "zh-CN-YunxiNeural"),
+    ]
+
+
 def test_infer_prosody_keeps_plain_questions_neutral() -> None:
     provider = EdgeTTSProvider()
 

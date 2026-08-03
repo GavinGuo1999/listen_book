@@ -19,6 +19,7 @@ from app.services.audio import (
     audio_file_is_available,
     ensure_pending_sentence_audio,
     get_existing_sentence_audio,
+    preferences_for_user,
     queue_sentence_audio,
 )
 from app.services.books import ensure_chapter_accessible, ensure_sentence_accessible
@@ -52,11 +53,12 @@ def prefetch_sentence_audio(
 ) -> AudioPrefetchResponse:
     assets: list[AudioAssetRead] = []
     queued_sentence_ids: list[UUID] = []
+    preferences = preferences_for_user(current_user)
 
     for sentence_id in payload.sentence_ids:
         sentence = ensure_sentence_accessible(db, sentence_id, current_user)
 
-        asset, queued = queue_sentence_audio(db, sentence)
+        asset, queued = queue_sentence_audio(db, sentence, preferences)
         if queued:
             queued_sentence_ids.append(sentence.id)
 
@@ -72,11 +74,12 @@ def get_sentence_audio_statuses(
     current_user: CurrentUser,
 ) -> list[AudioAssetRead]:
     assets: list[AudioAssetRead] = []
+    preferences = preferences_for_user(current_user)
 
     for sentence_id in payload.sentence_ids:
         sentence = ensure_sentence_accessible(db, sentence_id, current_user)
 
-        existing = get_existing_sentence_audio(db, sentence)
+        existing = get_existing_sentence_audio(db, sentence, preferences)
         if existing is not None:
             assets.append(to_audio_asset_read(existing))
 
@@ -90,7 +93,11 @@ def generate_sentence_audio(
     current_user: CurrentUser,
 ) -> AudioAssetRead:
     sentence = ensure_sentence_accessible(db, sentence_id, current_user)
-    asset, _queued = queue_sentence_audio(db, sentence)
+    asset, _queued = queue_sentence_audio(
+        db,
+        sentence,
+        preferences_for_user(current_user),
+    )
     return to_audio_asset_read(asset)
 
 
@@ -101,6 +108,7 @@ def prefetch_chapter_audio(
     current_user: CurrentUser,
 ) -> AudioPrefetchResponse:
     ensure_chapter_accessible(db, chapter_id, current_user)
+    preferences = preferences_for_user(current_user)
     sentences = list(
         db.scalars(
             select(Sentence)
@@ -112,7 +120,7 @@ def prefetch_chapter_audio(
     assets: list[AudioAsset] = []
     queued_sentence_ids: list[UUID] = []
     for sentence in sentences:
-        existing = get_existing_sentence_audio(db, sentence)
+        existing = get_existing_sentence_audio(db, sentence, preferences)
         if (
             existing is not None
             and existing.status == AudioStatus.READY.value
@@ -120,7 +128,12 @@ def prefetch_chapter_audio(
         ):
             assets.append(existing)
             continue
-        asset = existing or ensure_pending_sentence_audio(db, sentence, commit=False)
+        asset = existing or ensure_pending_sentence_audio(
+            db,
+            sentence,
+            preferences=preferences,
+            commit=False,
+        )
         if asset.status not in {AudioStatus.PENDING.value, AudioStatus.GENERATING.value}:
             asset.status = AudioStatus.PENDING.value
             asset.error_message = None
@@ -130,8 +143,13 @@ def prefetch_chapter_audio(
     enqueue_job(
         db,
         job_type=JobType.PREFETCH_CHAPTER_AUDIO.value,
-        payload={"chapter_id": str(chapter_id)},
-        dedupe_key=f"prefetch:{chapter_id}",
+        payload={
+            "chapter_id": str(chapter_id),
+            "chinese_voice": preferences.chinese_voice,
+            "english_voice": preferences.english_voice,
+            "speed": preferences.speed,
+        },
+        dedupe_key=f"prefetch:{chapter_id}:{preferences.cache_key}",
         priority=40,
     )
     db.commit()

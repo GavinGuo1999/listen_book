@@ -156,6 +156,43 @@ def test_missing_auth_is_rejected(client: TestClient) -> None:
     assert response.status_code == 401
 
 
+def test_user_can_save_and_restore_tts_settings(client: TestClient) -> None:
+    token = register_user(client, "voice-reader")
+    headers = {"Authorization": f"Bearer {token}"}
+
+    update_response = client.patch(
+        "/api/auth/tts-settings",
+        headers=headers,
+        json={
+            "chinese_voice": "zh-CN-YunxiNeural",
+            "english_voice": "en-GB-RyanNeural",
+            "speed": 115,
+        },
+    )
+
+    assert update_response.status_code == 200
+    assert update_response.json()["tts_chinese_voice"] == "zh-CN-YunxiNeural"
+    assert update_response.json()["tts_english_voice"] == "en-GB-RyanNeural"
+    assert update_response.json()["tts_speed"] == 115
+
+    me_response = client.get("/api/auth/me", headers=headers)
+    assert me_response.status_code == 200
+    assert me_response.json()["tts_chinese_voice"] == "zh-CN-YunxiNeural"
+    assert me_response.json()["tts_english_voice"] == "en-GB-RyanNeural"
+    assert me_response.json()["tts_speed"] == 115
+
+    invalid_response = client.patch(
+        "/api/auth/tts-settings",
+        headers=headers,
+        json={
+            "chinese_voice": "unsupported",
+            "english_voice": "en-GB-RyanNeural",
+            "speed": 125,
+        },
+    )
+    assert invalid_response.status_code == 422
+
+
 def test_progress_is_isolated_by_authenticated_user(
     client: TestClient,
     db_session: Session,

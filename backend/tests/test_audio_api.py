@@ -20,10 +20,12 @@ class FakeTTSProvider:
 
     def __init__(self, *, should_fail: bool = False) -> None:
         self.calls = 0
+        self.requests: list[TTSRequest] = []
         self.should_fail = should_fail
 
     def generate(self, request: TTSRequest) -> TTSResult:
         self.calls += 1
+        self.requests.append(request)
         if self.should_fail:
             raise RuntimeError("fake provider failure")
 
@@ -98,6 +100,61 @@ def test_generate_sentence_audio_selects_english_voice(
     drain_jobs(db_session)
     assert db_session.query(AudioAsset).one().voice == ENGLISH_VOICE
     assert fake_tts.calls == 1
+
+
+def test_user_tts_settings_create_an_isolated_audio_cache(
+    client: TestClient,
+    db_session: Session,
+    fake_tts: FakeTTSProvider,
+) -> None:
+    _book, sentence = create_ready_book(
+        db_session,
+        title="Mixed Voice Audio",
+        sentence_text="她说：“The End.”然后合上书。",
+    )
+    custom_headers = auth_headers(register_user(client, username="custom-voice-reader"))
+    settings_response = client.patch(
+        "/api/auth/tts-settings",
+        headers=custom_headers,
+        json={
+            "chinese_voice": "zh-CN-YunxiNeural",
+            "english_voice": "en-GB-RyanNeural",
+            "speed": 115,
+        },
+    )
+    assert settings_response.status_code == 200
+
+    custom_response = client.post(
+        f"/api/audio/sentences/{sentence.id}",
+        headers=custom_headers,
+    )
+    assert custom_response.status_code == 200
+    drain_jobs(db_session)
+
+    default_headers = auth_headers(register_user(client, username="default-voice-reader"))
+    default_response = client.post(
+        f"/api/audio/sentences/{sentence.id}",
+        headers=default_headers,
+    )
+    assert default_response.status_code == 200
+    drain_jobs(db_session)
+
+    assets = db_session.query(AudioAsset).order_by(AudioAsset.created_at).all()
+    assert len(assets) == 2
+    assert custom_response.json()["id"] != default_response.json()["id"]
+    assert (assets[0].voice, assets[0].secondary_voice, assets[0].speed) == (
+        "zh-CN-YunxiNeural",
+        "en-GB-RyanNeural",
+        115,
+    )
+    assert (assets[1].voice, assets[1].secondary_voice, assets[1].speed) == (
+        "zh-CN-XiaoxiaoNeural",
+        "en-US-JennyNeural",
+        100,
+    )
+    assert fake_tts.requests[0].voice == "zh-CN-YunxiNeural"
+    assert fake_tts.requests[0].secondary_voice == "en-GB-RyanNeural"
+    assert fake_tts.requests[0].speed == 115
 
 
 def test_generate_sentence_audio_validates_missing_sentence(

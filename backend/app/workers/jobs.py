@@ -19,6 +19,12 @@ from app.models.job import Job, JobStatus, JobType
 from app.services.audio import generate_sentence_audio_asset, queue_sentence_audio
 from app.services.jobs import cleanup_completed_jobs
 from app.services.operations import record_worker_heartbeat
+from app.tts_config import (
+    DEFAULT_CHINESE_VOICE,
+    DEFAULT_ENGLISH_VOICE,
+    DEFAULT_TTS_SPEED,
+    TTSPreferences,
+)
 from app.workers.parse_books import parse_epub_book, parse_txt_book
 
 logger = logging.getLogger(__name__)
@@ -136,12 +142,18 @@ def _process_parse_book(job: Job) -> None:
 
 def _process_generate_audio(job: Job) -> None:
     sentence_id = UUID(job.payload["sentence_id"])
+    audio_asset_id = UUID(job.payload["audio_asset_id"])
     with SessionLocal() as db:
-        generate_sentence_audio_asset(db, sentence_id)
+        generate_sentence_audio_asset(db, sentence_id, audio_asset_id)
 
 
 def _process_prefetch_chapter_audio(job: Job) -> None:
     chapter_id = UUID(job.payload["chapter_id"])
+    preferences = TTSPreferences(
+        chinese_voice=job.payload.get("chinese_voice", DEFAULT_CHINESE_VOICE),
+        english_voice=job.payload.get("english_voice", DEFAULT_ENGLISH_VOICE),
+        speed=int(job.payload.get("speed", DEFAULT_TTS_SPEED)),
+    )
     with SessionLocal() as db:
         chapter = db.get(Chapter, chapter_id)
         if chapter is None:
@@ -155,7 +167,7 @@ def _process_prefetch_chapter_audio(job: Job) -> None:
             ).all()
         )
         for sentence in sentences:
-            queue_sentence_audio(db, sentence)
+            queue_sentence_audio(db, sentence, preferences)
 
 
 def mark_job_done(job_id: UUID) -> None:

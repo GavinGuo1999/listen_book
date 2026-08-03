@@ -11,6 +11,7 @@ import type {
   BookSummary,
   Chapter,
   ReadingProgress,
+  TTSSettings,
   User
 } from "./types";
 
@@ -96,6 +97,20 @@ export async function logoutUser(): Promise<void> {
   if (!response.ok) {
     throw new Error(await readError(response, "Failed to logout"));
   }
+}
+
+export async function updateTtsSettings(settings: TTSSettings): Promise<User> {
+  const response = await apiFetch("/api/auth/tts-settings", {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json"
+    },
+    body: JSON.stringify(settings)
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "保存朗读设置失败"));
+  }
+  return response.json();
 }
 
 export async function fetchBooks(): Promise<BookSummary[]> {

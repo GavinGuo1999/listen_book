@@ -2,6 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 
 import { AppSidebar } from "./components/AppSidebar";
 import { DeleteBookDialog } from "./components/DeleteBookDialog";
+import { LogoutDialog } from "./components/LogoutDialog";
+import { TtsSettingsDialog } from "./components/TtsSettingsDialog";
 import { useAdminAudit } from "./hooks/useAdminAudit";
 import { useAdminJobs } from "./hooks/useAdminJobs";
 import { useAdminReview } from "./hooks/useAdminReview";
@@ -14,13 +16,16 @@ import { AdminReviewPage } from "./pages/AdminReviewPage";
 import { AuthLoadingPage, LoginPage } from "./pages/LoginPage";
 import { ReaderPage } from "./pages/ReaderPage";
 import type { ReviewStatus } from "./review";
-import type { BookSummary } from "./types";
+import type { BookSummary, TTSSettings } from "./types";
 
 const PROCESSING_STATUSES = new Set(["uploaded", "parsing"]);
 
 export function App() {
   const [currentPath, setCurrentPath] = useState(window.location.pathname);
   const [error, setError] = useState<string | null>(null);
+  const [isLogoutConfirmOpen, setIsLogoutConfirmOpen] = useState(false);
+  const [isLoggingOut, setIsLoggingOut] = useState(false);
+  const [isTtsSettingsOpen, setIsTtsSettingsOpen] = useState(false);
   const auth = useAuth();
   const books = useBooks(setError);
   const player = useAudioPlayer(setError);
@@ -102,10 +107,17 @@ export function App() {
   }
 
   async function handleLogout() {
-    await auth.logout();
-    books.clear();
-    player.clear();
-    navigate("/login", true);
+    if (isLoggingOut) return;
+    setIsLoggingOut(true);
+    try {
+      await auth.logout();
+      books.clear();
+      player.clear();
+      setIsLogoutConfirmOpen(false);
+      navigate("/login", true);
+    } finally {
+      setIsLoggingOut(false);
+    }
   }
 
   async function handleUpload(file: File | undefined) {
@@ -130,6 +142,13 @@ export function App() {
   async function handleBatchReview(status: "approved" | "rejected") {
     const updatedBooks = await admin.batchReview(status);
     if (updatedBooks.length > 0) await books.refresh(false);
+  }
+
+  async function handleTtsSettingsSave(settings: TTSSettings) {
+    const user = await auth.saveTtsSettings(settings);
+    if (!user) return;
+    player.resetAudioPreferences();
+    setIsTtsSettingsOpen(false);
   }
 
   if (auth.isCheckingAuth) return <AuthLoadingPage />;
@@ -159,7 +178,7 @@ export function App() {
         isAdminPage={isAdminPage}
         isLoadingBooks={books.isLoadingBooks}
         onDeleteBook={books.setBookPendingDelete}
-        onLogout={handleLogout}
+        onLogout={() => setIsLogoutConfirmOpen(true)}
         onNavigate={navigate}
         onReviewBook={handleReview}
         onSelectBook={player.selectBook}
@@ -185,25 +204,36 @@ export function App() {
         <ReaderPage
           activePrefetchChapterId={player.activePrefetchChapterId}
           audioRef={player.audioRef}
+          canMoveNextChapter={player.canMoveNextChapter}
+          canMoveNextSentence={player.canMoveNextSentence}
+          canMovePreviousChapter={player.canMovePreviousChapter}
+          canMovePreviousSentence={player.canMovePreviousSentence}
           chapters={player.chapters}
           currentSentence={player.currentSentence}
           currentSentenceId={player.currentSentenceId}
+          currentPositionLabel={player.currentPositionLabel}
           error={error}
           getChapterAudioProgress={player.getChapterAudioProgress}
           getSentenceAudioState={player.getSentenceAudioState}
           isGeneratingAudio={player.isGeneratingAudio}
           isLoadingChapters={player.isLoadingChapters}
           isPlaying={player.isPlaying}
+          playbackNotice={player.playbackNotice}
           onAudioEnded={player.playNextSentence}
           onAudioPause={() => player.setIsPlaying(false)}
           onAudioPlay={() => player.setIsPlaying(true)}
+          onMoveChapter={player.moveChapter}
           onMoveSentence={player.moveSentence}
+          onOpenTtsSettings={() => setIsTtsSettingsOpen(true)}
           onPlayFrom={player.playFrom}
           onPrefetchChapter={player.prefetchChapter}
           onPrefetchSentences={player.prefetchSentences}
           onRefresh={books.refresh}
+          onSleepTimerChange={player.setSleepTimer}
           onTogglePlayback={player.togglePlayback}
           selectedBook={selectedBook}
+          sleepTimerLabel={player.sleepTimerLabel}
+          sleepTimerOption={player.sleepTimerOption}
         />
       )}
 
@@ -213,6 +243,28 @@ export function App() {
           deletingBookId={books.deletingBookId}
           onCancel={() => books.setBookPendingDelete(null)}
           onConfirm={handleDelete}
+        />
+      ) : null}
+
+      {isLogoutConfirmOpen ? (
+        <LogoutDialog
+          isLoggingOut={isLoggingOut}
+          onCancel={() => setIsLogoutConfirmOpen(false)}
+          onConfirm={handleLogout}
+        />
+      ) : null}
+
+      {isTtsSettingsOpen ? (
+        <TtsSettingsDialog
+          error={auth.ttsSettingsError}
+          isSaving={auth.isTtsSettingsSaving}
+          onCancel={() => setIsTtsSettingsOpen(false)}
+          onSave={handleTtsSettingsSave}
+          settings={{
+            chinese_voice: auth.currentUser.tts_chinese_voice,
+            english_voice: auth.currentUser.tts_english_voice,
+            speed: auth.currentUser.tts_speed
+          }}
         />
       ) : null}
     </main>

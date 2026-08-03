@@ -155,7 +155,24 @@ test.describe("Listen Book browser flow", () => {
     await expect(accountCard).toContainText(user.username, { timeout: 10_000 });
     await expect(accountCard).toContainText(`@${user.username}`);
 
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.locator("[data-testid='open-tts-settings']").click();
+    await page.locator("[data-testid='tts-chinese-voice']").selectOption("zh-CN-YunxiNeural");
+    await page.locator("[data-testid='tts-english-voice']").selectOption("en-GB-RyanNeural");
+    await page.locator("[data-testid='tts-speed']").fill("115");
+    await expect(page.locator("[data-testid='tts-speed-label']")).toHaveText("1.15x");
+    await page.locator("[data-testid='tts-settings-save']").click();
+    await expect(page.locator("[data-testid='tts-settings-dialog']")).toBeHidden();
+
     await page.locator("[data-testid='auth-logout']").click();
+    const logoutDialog = page.locator("[data-testid='logout-dialog']");
+    await expect(logoutDialog).toBeVisible();
+    await page.locator("[data-testid='logout-cancel']").click();
+    await expect(logoutDialog).toBeHidden();
+    await expect(accountCard).toContainText(user.username);
+
+    await page.locator("[data-testid='auth-logout']").click();
+    await page.locator("[data-testid='logout-confirm']").click();
     await expect(page.locator("[data-testid='login-page']")).toBeVisible({ timeout: 10_000 });
 
     await page.locator("[data-testid='auth-username']").fill(user.username);
@@ -164,6 +181,19 @@ test.describe("Listen Book browser flow", () => {
 
     await expect(accountCard).toContainText(user.username, { timeout: 10_000 });
     await expect(accountCard).toContainText(`@${user.username}`);
+
+    await page.locator("[data-testid='open-tts-settings']").click();
+    await expect(page.locator("[data-testid='tts-chinese-voice']")).toHaveValue(
+      "zh-CN-YunxiNeural",
+    );
+    await expect(page.locator("[data-testid='tts-english-voice']")).toHaveValue(
+      "en-GB-RyanNeural",
+    );
+    await expect(page.locator("[data-testid='tts-speed']")).toHaveValue("115");
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    ).toBe(true);
+    await page.getByRole("button", { name: "取消" }).click();
   });
 
   test("shows clear auth validation and credential errors", async ({ page }) => {
@@ -197,6 +227,7 @@ test.describe("Listen Book browser flow", () => {
     await expect(page.locator("[data-testid='app-shell']")).toBeVisible({ timeout: 10_000 });
 
     await page.locator("[data-testid='auth-logout']").click();
+    await page.locator("[data-testid='logout-confirm']").click();
     await page.locator("[data-testid='auth-username']").fill(user.username);
     await page.locator("[data-testid='auth-password']").fill("wrong-password");
     await page.locator("[data-testid='auth-submit']").click();
@@ -233,6 +264,142 @@ test.describe("Listen Book browser flow", () => {
       });
 
       await deleteBookIfPresent(page, title);
+    } finally {
+      await deleteBookIfPresent(page, title);
+    }
+  });
+
+  test("continues across chapters and restores the sleep timer", async ({ page, request }) => {
+    const user = e2eUser();
+    await registerUserViaApi(request, user);
+    const { fileName, title } = e2eBookName();
+
+    await page.addInitScript(() => {
+      Object.defineProperty(HTMLMediaElement.prototype, "play", {
+        configurable: true,
+        value() {
+          this.dispatchEvent(new Event("play"));
+          return Promise.resolve();
+        },
+      });
+      Object.defineProperty(HTMLMediaElement.prototype, "pause", {
+        configurable: true,
+        value() {
+          this.dispatchEvent(new Event("pause"));
+        },
+      });
+    });
+
+    try {
+      await loginViaUi(page, user);
+      const row = await uploadBook(page, fileName, title);
+      await page.route("**/api/books/*/chapters", async (route) => {
+        if (route.request().method() !== "GET") {
+          await route.continue();
+          return;
+        }
+        await route.fulfill({
+          contentType: "application/json",
+          json: [
+            {
+              id: "chapter-1",
+              title: "第一章",
+              chapter_index: 0,
+              paragraphs: [
+                {
+                  id: "paragraph-1",
+                  paragraph_index: 0,
+                  text: "第一章正文。",
+                  sentences: [
+                    { id: "sentence-1", sentence_index: 0, text: "第一章第一句。" },
+                    { id: "sentence-2", sentence_index: 1, text: "第一章第二句。" },
+                  ],
+                },
+              ],
+            },
+            {
+              id: "chapter-2",
+              title: "第二章",
+              chapter_index: 1,
+              paragraphs: [
+                {
+                  id: "paragraph-2",
+                  paragraph_index: 0,
+                  text: "第二章正文。",
+                  sentences: [
+                    { id: "sentence-3", sentence_index: 0, text: "第二章第一句。" },
+                    { id: "sentence-4", sentence_index: 1, text: "第二章第二句。" },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+      });
+      await page.route("**/api/audio/sentences/*", async (route) => {
+        const sentenceId = route.request().url().split("/").pop() ?? "";
+        if (!sentenceId.startsWith("sentence-")) {
+          await route.continue();
+          return;
+        }
+        await route.fulfill({
+          contentType: "application/json",
+          json: {
+            id: `audio-${sentenceId}`,
+            sentence_id: sentenceId,
+            status: "ready",
+            audio_url: "data:audio/mpeg;base64,SUQz",
+            duration_ms: 1000,
+          },
+        });
+      });
+
+      await row.locator(".book-select-button").click();
+      const sentences = page.locator("[data-testid='sentence-button']");
+      await expect(sentences).toHaveCount(4);
+
+      const timer = page.locator("[data-testid='sleep-timer-select']");
+      await timer.selectOption("chapter-end");
+      await sentences.nth(0).click();
+      await page.locator("[data-testid='sentence-audio']").dispatchEvent("ended");
+      await expect(sentences.nth(1)).toHaveClass(/active/);
+
+      await page.locator("[data-testid='sentence-audio']").dispatchEvent("ended");
+      await expect(page.locator("[data-testid='playback-notice']")).toHaveText(
+        "已在本章结束处停止",
+      );
+      await expect(sentences.nth(1)).toHaveClass(/active/);
+
+      await timer.selectOption("off");
+      await page.locator("[data-testid='sentence-audio']").dispatchEvent("ended");
+      await expect(sentences.nth(2)).toHaveClass(/active/);
+      await expect(page.locator(".now-playing")).toContainText("第二章 · 第 1/2 句");
+
+      await page.locator("[data-testid='previous-chapter']").click();
+      await expect(sentences.nth(0)).toHaveClass(/active/);
+      await page.locator("[data-testid='next-chapter']").click();
+      await expect(sentences.nth(2)).toHaveClass(/active/);
+
+      await timer.selectOption("15");
+      await expect(page.locator("[data-testid='sleep-timer-status']")).toHaveText(/^1[45]:\d{2}$/);
+      const storedTimer = await page.evaluate(() =>
+        window.localStorage.getItem("listen-book:sleep-timer:v1"),
+      );
+      expect(storedTimer).toContain('"option":"15"');
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await expect(page.locator(".player-controls")).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= window.innerWidth,
+        ),
+      ).toBe(true);
+
+      await page.reload();
+      await expect(page.locator("[data-testid='sleep-timer-select']")).toHaveValue("15");
+      await expect(page.locator("[data-testid='sleep-timer-status']")).toHaveText(/^1[45]:\d{2}$/);
+      await page.locator("[data-testid='sleep-timer-select']").selectOption("off");
+      await expect(page.locator("[data-testid='sleep-timer-status']")).toHaveCount(0);
     } finally {
       await deleteBookIfPresent(page, title);
     }
