@@ -23,6 +23,7 @@ from app.services.audio import (
     queue_sentence_audio,
 )
 from app.services.books import ensure_chapter_accessible, ensure_sentence_accessible
+from app.services.cache import touch_audio_asset
 from app.services.jobs import enqueue_job
 
 router = APIRouter()
@@ -173,5 +174,6 @@ def get_audio_file(asset_id: UUID, db: DbSession, current_user: CurrentUser) -> 
     if not audio_path.is_file() or not audio_path.is_relative_to(audio_root):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Audio file not found")
 
+    touch_audio_asset(db, asset)
     media_type = "audio/mpeg" if audio_path.suffix.lower() == ".mp3" else "audio/wav"
     return FileResponse(audio_path, media_type=media_type, filename=audio_path.name)

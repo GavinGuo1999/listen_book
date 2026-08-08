@@ -467,6 +467,15 @@ test.describe("Listen Book browser flow", () => {
       await expect(systemStatus).toContainText("数据库连接");
       await expect(systemStatus).toContainText("后台 Worker");
 
+      await page.locator("[data-testid='admin-tab-cache']").click();
+      const cachePanel = page.locator("[data-testid='admin-cache-panel']");
+      await expect(cachePanel).toBeVisible();
+      await expect(cachePanel).toContainText("缓存容量");
+      await page.locator("[data-testid='cleanup-expired-audio']").click();
+      await expect(page.locator("[data-testid='cache-cleanup-dialog']")).toBeVisible();
+      await page.locator("[data-testid='confirm-cache-cleanup']").click();
+      await expect(page.locator("[data-testid='cache-cleanup-dialog']")).toBeHidden();
+
       await page.locator("[data-testid='admin-tab-users']").click();
       const userManagement = page.locator("[data-testid='admin-user-management']");
       await expect(userManagement).toBeVisible();

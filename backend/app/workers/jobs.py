@@ -17,6 +17,7 @@ from app.db.session import SessionLocal
 from app.models.book import Book, BookStatus, Chapter, Paragraph, Sentence
 from app.models.job import Job, JobStatus, JobType
 from app.services.audio import generate_sentence_audio_asset, queue_sentence_audio
+from app.services.cache import cleanup_expired_audio_cache
 from app.services.jobs import cleanup_completed_jobs
 from app.services.operations import record_worker_heartbeat
 from app.tts_config import (
@@ -230,6 +231,7 @@ def run_forever(
     worker_id = worker_id or f"{hostname}:{process_id}:{uuid4().hex[:8]}"
     worker_started_at = datetime.now(UTC)
     next_cleanup_at = 0.0
+    next_audio_cleanup_at = 0.0
     next_heartbeat_at = 0.0
     logger.info("Listen Book worker started")
     while not stop_event.is_set():
@@ -253,6 +255,20 @@ def run_forever(
             except Exception:
                 logger.exception("Completed job cleanup failed")
             next_cleanup_at = started + cleanup_interval_seconds
+        if started >= next_audio_cleanup_at:
+            try:
+                deleted_audio = cleanup_expired_audio_cache_files()
+                if deleted_audio.removed_assets or deleted_audio.removed_files:
+                    logger.info(
+                        "Removed %s expired audio assets and %s files",
+                        deleted_audio.removed_assets,
+                        deleted_audio.removed_files,
+                    )
+            except Exception:
+                logger.exception("Expired audio cache cleanup failed")
+            next_audio_cleanup_at = (
+                started + settings.audio_cache_cleanup_interval_seconds
+            )
         try:
             processed = run_once()
         except Exception:
@@ -269,6 +285,14 @@ def run_forever(
 def cleanup_expired_completed_jobs() -> int:
     with SessionLocal() as db:
         return cleanup_completed_jobs(db, retention_days=settings.job_retention_days)
+
+
+def cleanup_expired_audio_cache_files():
+    with SessionLocal() as db:
+        return cleanup_expired_audio_cache(
+            db,
+            retention_days=settings.audio_cache_retention_days,
+        )
 
 
 def publish_worker_heartbeat(

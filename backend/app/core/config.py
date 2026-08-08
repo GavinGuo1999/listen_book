@@ -1,7 +1,7 @@
 from functools import cached_property
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import Field, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
@@ -23,12 +23,21 @@ class Settings(BaseSettings):
     storage_root: Path = Field(default=PROJECT_ROOT / "storage")
     job_retention_days: int = Field(default=30, ge=1)
     job_cleanup_interval_seconds: int = Field(default=3600, ge=60)
+    audio_cache_retention_days: int = Field(default=30, ge=1)
+    audio_cache_cleanup_interval_seconds: int = Field(default=3600, ge=60)
     worker_heartbeat_interval_seconds: int = Field(default=5, ge=1)
     worker_offline_after_seconds: int = Field(default=30, ge=5)
     cors_origins_raw: str = Field(
         default="http://localhost:5173,http://127.0.0.1:5173",
         validation_alias="LISTEN_BOOK_CORS_ORIGINS",
     )
+
+    @field_validator("storage_root")
+    @classmethod
+    def resolve_storage_root(cls, value: Path) -> Path:
+        if value.is_absolute():
+            return value.resolve()
+        return (PROJECT_ROOT / "backend" / value).resolve()
 
     @property
     def cors_origins(self) -> list[str]:
@@ -45,6 +54,10 @@ class Settings(BaseSettings):
     @cached_property
     def audio_dir(self) -> Path:
         return self.storage_root / "audio"
+
+    @cached_property
+    def backups_dir(self) -> Path:
+        return PROJECT_ROOT / "backups"
 
     def ensure_storage_dirs(self) -> None:
         self.uploads_dir.mkdir(parents=True, exist_ok=True)

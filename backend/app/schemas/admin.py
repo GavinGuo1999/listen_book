@@ -63,3 +63,32 @@ class SystemStatusRead(BaseModel):
     checked_at: datetime
     checks: list[SystemCheckRead]
     workers: list[WorkerStatusRead]
+
+
+class AudioCacheBookRead(BaseModel):
+    book_id: UUID
+    title: str
+    asset_count: int
+    ready_count: int
+    file_count: int
+    size_bytes: int
+    last_accessed_at: datetime | None
+
+
+class AudioCacheStatusRead(BaseModel):
+    asset_count: int
+    ready_count: int
+    failed_count: int
+    file_count: int
+    total_size_bytes: int
+    missing_file_count: int
+    orphan_file_count: int
+    orphan_size_bytes: int
+    retention_days: int
+    books: list[AudioCacheBookRead]
+
+
+class AudioCacheCleanupRead(BaseModel):
+    removed_assets: int
+    removed_files: int
+    reclaimed_bytes: int

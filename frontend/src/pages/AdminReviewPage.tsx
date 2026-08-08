@@ -1,12 +1,14 @@
-import { Activity, BookCheck, History, ListTodo, Users } from "lucide-react";
+import { Activity, BookCheck, HardDrive, History, ListTodo, Users } from "lucide-react";
 import { useState } from "react";
 
 import { AdminAuditPanel } from "../components/admin/AdminAuditPanel";
 import { AdminBooksPanel } from "../components/admin/AdminBooksPanel";
+import { AdminCachePanel } from "../components/admin/AdminCachePanel";
 import { AdminJobsPanel } from "../components/admin/AdminJobsPanel";
 import { AdminSystemPanel } from "../components/admin/AdminSystemPanel";
 import { AdminUsersPanel } from "../components/admin/AdminUsersPanel";
 import type { useAdminAudit } from "../hooks/useAdminAudit";
+import type { useAdminCache } from "../hooks/useAdminCache";
 import type { useAdminJobs } from "../hooks/useAdminJobs";
 import type { useAdminReview } from "../hooks/useAdminReview";
 import type { useAdminSystem } from "../hooks/useAdminSystem";
@@ -14,10 +16,11 @@ import type { useAdminUsers } from "../hooks/useAdminUsers";
 import type { ReviewStatus } from "../review";
 import type { BookSummary, User } from "../types";
 
-export type AdminTab = "system" | "books" | "users" | "jobs" | "audit";
+export type AdminTab = "system" | "books" | "users" | "jobs" | "cache" | "audit";
 
 type AdminReviewPageProps = {
   audit: ReturnType<typeof useAdminAudit>;
+  cache: ReturnType<typeof useAdminCache>;
   currentUser: User;
   error: string | null;
   jobs: ReturnType<typeof useAdminJobs>;
@@ -34,11 +37,12 @@ const TABS: { value: AdminTab; label: string; icon: typeof Activity }[] = [
   { value: "books", label: "书籍审核", icon: BookCheck },
   { value: "users", label: "用户管理", icon: Users },
   { value: "jobs", label: "任务队列", icon: ListTodo },
+  { value: "cache", label: "缓存维护", icon: HardDrive },
   { value: "audit", label: "操作审计", icon: History }
 ];
 
 export function AdminReviewPage(props: AdminReviewPageProps) {
-  const { audit, currentUser, error, jobs, review, system, users } = props;
+  const { audit, cache, currentUser, error, jobs, review, system, users } = props;
   const [activeTab, setActiveTab] = useState<AdminTab>("system");
 
   async function refreshActiveTab() {
@@ -46,6 +50,7 @@ export function AdminReviewPage(props: AdminReviewPageProps) {
     if (activeTab === "books") await review.refresh();
     if (activeTab === "users") await users.refresh();
     if (activeTab === "jobs") await jobs.refresh();
+    if (activeTab === "cache") await cache.refresh();
     if (activeTab === "audit") await audit.refresh();
   }
 
@@ -106,6 +111,7 @@ export function AdminReviewPage(props: AdminReviewPageProps) {
           />
         ) : null}
         {activeTab === "jobs" ? <AdminJobsPanel controller={jobs} /> : null}
+        {activeTab === "cache" ? <AdminCachePanel controller={cache} /> : null}
         {activeTab === "audit" ? <AdminAuditPanel controller={audit} /> : null}
       </div>
     </section>

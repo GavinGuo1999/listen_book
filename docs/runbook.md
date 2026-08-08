@@ -308,12 +308,13 @@ POST /api/admin/jobs/{job_id}/retry
 
 ## 管理员后台
 
-后台入口为 `/admin`，包含五个视图：
+后台入口为 `/admin`，包含六个视图：
 
 - 系统状态：启动诊断和 Worker 心跳。
 - 书籍审核：状态筛选、书名/上传者搜索、单本审批和批量审批。
 - 用户管理：搜索、状态/角色筛选、分页、上传记录、启停账号和管理员授权。
 - 任务队列：任务状态、失败原因和手动重试。
+- 缓存维护：音频容量、缺失/孤立文件、按书清理和过期清理。
 - 操作审计：用户启停和管理员权限变更历史。
 
 主要 API：
@@ -325,6 +326,9 @@ PATCH /api/admin/users/{user_id}
 GET /api/admin/users/{user_id}/books
 POST /api/admin/books/reviews/batch
 GET /api/admin/audit-events
+GET /api/admin/cache/audio
+DELETE /api/admin/cache/audio/books/{book_id}
+POST /api/admin/cache/audio/cleanup
 ```
 
 安全规则：
@@ -334,6 +338,42 @@ GET /api/admin/audit-events
 - 系统拒绝任何会导致启用中管理员数量变为零的操作。
 - 不提供用户硬删除，避免破坏上传、阅读进度和审计外键。
 - 批量审批最多一次处理 100 本书，并为每本书分别写入审批事件。
+
+## 备份与恢复
+
+备份和恢复必须先运行 `scripts\stop-dev.bat`。备份默认包含 PostgreSQL、
+`storage/uploads`、`storage/parsed` 和 `storage/audio`，并排除
+`storage/e2e`。
+
+```powershell
+.venv\Scripts\python.exe scripts\create_backup.py
+.venv\Scripts\python.exe scripts\verify_backup.py backups\listen-book-YYYYMMDD-HHMMSS.zip
+```
+
+只备份不可再生数据：
+
+```powershell
+.venv\Scripts\python.exe scripts\create_backup.py --exclude-audio
+```
+
+恢复会清理并替换当前数据库和 `storage`，必须显式确认：
+
+```powershell
+.venv\Scripts\python.exe scripts\restore_backup.py backups\listen-book-YYYYMMDD-HHMMSS.zip --confirm RESTORE
+cd backend
+..\.venv\Scripts\alembic.exe upgrade head
+```
+
+归档位于忽略目录 `backups/`，其中可能包含账号、书籍和阅读记录，不要公开上传。
+
+## 音频缓存维护
+
+- 音频文件每次实际读取都会更新最后访问时间。
+- Worker 默认每小时清理超过 30 天未使用的 ready/failed 音频和过期孤立文件。
+- `.env` 可通过 `LISTEN_BOOK_AUDIO_CACHE_RETENTION_DAYS` 和
+  `LISTEN_BOOK_AUDIO_CACHE_CLEANUP_INTERVAL_SECONDS` 调整策略。
+- 管理后台“缓存维护”可查看按书容量并手动清理；清理不影响书籍、正文和阅读进度。
+- 运行中的音频任务不会被强制清理。
 
 ## 常见注意事项
 

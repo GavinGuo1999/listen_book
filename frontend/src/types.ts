@@ -146,6 +146,35 @@ export type AdminSystemStatus = {
   workers: WorkerStatus[];
 };
 
+export type AudioCacheBook = {
+  book_id: string;
+  title: string;
+  asset_count: number;
+  ready_count: number;
+  file_count: number;
+  size_bytes: number;
+  last_accessed_at: string | null;
+};
+
+export type AudioCacheStatus = {
+  asset_count: number;
+  ready_count: number;
+  failed_count: number;
+  file_count: number;
+  total_size_bytes: number;
+  missing_file_count: number;
+  orphan_file_count: number;
+  orphan_size_bytes: number;
+  retention_days: number;
+  books: AudioCacheBook[];
+};
+
+export type AudioCacheCleanup = {
+  removed_assets: number;
+  removed_files: number;
+  reclaimed_bytes: number;
+};
+
 export type AuthResponse = {
   access_token: string;
   token_type: string;

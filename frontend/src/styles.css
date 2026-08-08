@@ -787,6 +787,90 @@ button {
   gap: 8px;
 }
 
+.cache-summary-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cache-metric {
+  display: grid;
+  grid-template-columns: 22px minmax(0, 1fr);
+  gap: 4px 8px;
+  border: 1px solid #dce1dc;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #196b69;
+  padding: 12px;
+}
+
+.cache-metric span {
+  color: #647067;
+  font-size: 12px;
+}
+
+.cache-metric strong {
+  grid-column: 2;
+  font-size: 18px;
+}
+
+.cache-book-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.cache-book-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 36px;
+  align-items: center;
+  gap: 12px;
+  border-bottom: 1px solid #e1e4df;
+  padding: 11px 4px;
+}
+
+.cache-book-row div,
+.cache-book-row strong,
+.cache-book-row span {
+  display: block;
+  min-width: 0;
+}
+
+.cache-book-row strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cache-book-row span {
+  margin-top: 3px;
+  color: #647067;
+  font-size: 12px;
+}
+
+.cache-book-row > button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid #d9bcbc;
+  border-radius: 8px;
+  background: #fff8f8;
+  color: #9b2525;
+  cursor: pointer;
+}
+
+.cache-book-row > button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.cache-cleanup-result {
+  border-left: 3px solid #238253;
+  background: #edf7f1;
+  color: #17613e;
+  padding: 9px 12px;
+}
+
 .system-check {
   display: grid;
   grid-template-columns: 20px minmax(0, 1fr);
@@ -1618,6 +1702,7 @@ button {
   }
 
   .system-check-grid,
+  .cache-summary-grid,
   .admin-toolbar,
   .user-filters,
   .bulk-review-bar {

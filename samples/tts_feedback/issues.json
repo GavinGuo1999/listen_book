@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "issues": [
+    {
+      "id": "mixed-the-end-line-measure",
+      "status": "resolved",
+      "category": "中英文切换",
+      "text": "她翻到第 12 页，停在 “The End.” 那一行。",
+      "actual": "英文短语使用中文音色，量词“行”读成 xíng。",
+      "expected": "The End 使用英文音色，量词“行”读作 háng。",
+      "language": "mixed",
+      "voice": "zh-CN-XiaoxiaoNeural + en-US-JennyNeural",
+      "speed": 100,
+      "regression_refs": [
+        "samples/tts_golden/cases.json",
+        "backend/tests/test_tts.py"
+      ]
+    }
+  ]
+}

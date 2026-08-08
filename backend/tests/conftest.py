@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session, sessionmaker
 
+from app import main
 from app.core.config import settings
 from app.db.base import Base
 from app.db.session import get_db
@@ -35,6 +36,7 @@ def db_session(tmp_path, monkeypatch) -> Generator[Session, None, None]:
     Base.metadata.create_all(engine)
     monkeypatch.setattr(parse_books, "SessionLocal", TestingSessionLocal)
     monkeypatch.setattr(jobs, "SessionLocal", TestingSessionLocal)
+    monkeypatch.setattr(main, "SessionLocal", TestingSessionLocal)
 
     db = TestingSessionLocal()
     try:

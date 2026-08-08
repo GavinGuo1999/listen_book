@@ -14,6 +14,8 @@ from app.schemas.admin import (
     AdminUserList,
     AdminUserRead,
     AdminUserUpdate,
+    AudioCacheCleanupRead,
+    AudioCacheStatusRead,
     SystemStatusRead,
 )
 from app.schemas.book import (
@@ -24,6 +26,11 @@ from app.schemas.book import (
 )
 from app.schemas.job import AdminJobRead
 from app.services.books import list_admin_review_books, review_book, review_books
+from app.services.cache import (
+    cleanup_expired_audio_cache,
+    clear_book_audio_cache,
+    read_audio_cache_status,
+)
 from app.services.jobs import job_target_id, list_jobs, retry_job
 from app.services.operations import (
     list_admin_audit_events,
@@ -78,6 +85,35 @@ def update_admin_book_review(
 def get_admin_system_status(db: DbSession, admin_user: AdminUser) -> SystemStatusRead:
     del admin_user
     return read_system_status(db)
+
+
+@router.get("/cache/audio", response_model=AudioCacheStatusRead)
+def get_admin_audio_cache(
+    db: DbSession,
+    admin_user: AdminUser,
+) -> AudioCacheStatusRead:
+    del admin_user
+    return read_audio_cache_status(db)
+
+
+@router.delete(
+    "/cache/audio/books/{book_id}",
+    response_model=AudioCacheCleanupRead,
+)
+def delete_admin_book_audio_cache(
+    book_id: UUID,
+    db: DbSession,
+    admin_user: AdminUser,
+) -> AudioCacheCleanupRead:
+    return clear_book_audio_cache(db, book_id, actor=admin_user)
+
+
+@router.post("/cache/audio/cleanup", response_model=AudioCacheCleanupRead)
+def cleanup_admin_audio_cache(
+    db: DbSession,
+    admin_user: AdminUser,
+) -> AudioCacheCleanupRead:
+    return cleanup_expired_audio_cache(db, actor=admin_user)
 
 
 @router.get("/users", response_model=AdminUserList)

@@ -1,5 +1,7 @@
 import type {
   AdminBookReviewSummary,
+  AudioCacheCleanup,
+  AudioCacheStatus,
   AdminAuditEvent,
   AdminJob,
   AdminSystemStatus,
@@ -150,6 +152,36 @@ export async function fetchAdminSystemStatus(): Promise<AdminSystemStatus> {
   const response = await apiFetch("/api/admin/system/status");
   if (!response.ok) {
     throw new Error(await readError(response, "Failed to load system status"));
+  }
+  return response.json();
+}
+
+export async function fetchAdminAudioCache(): Promise<AudioCacheStatus> {
+  const response = await apiFetch("/api/admin/cache/audio");
+  if (!response.ok) {
+    throw new Error(await readError(response, "加载音频缓存失败"));
+  }
+  return response.json();
+}
+
+export async function clearAdminBookAudioCache(
+  bookId: string
+): Promise<AudioCacheCleanup> {
+  const response = await apiFetch(`/api/admin/cache/audio/books/${bookId}`, {
+    method: "DELETE"
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "清理书籍音频缓存失败"));
+  }
+  return response.json();
+}
+
+export async function cleanupAdminExpiredAudioCache(): Promise<AudioCacheCleanup> {
+  const response = await apiFetch("/api/admin/cache/audio/cleanup", {
+    method: "POST"
+  });
+  if (!response.ok) {
+    throw new Error(await readError(response, "清理过期音频缓存失败"));
   }
   return response.json();
 }

@@ -1,0 +1,53 @@
+name: TTS 试听问题
+description: 记录具体句子的音色、读音、断句或语速问题
+title: "[TTS] "
+labels: ["tts-feedback"]
+body:
+  - type: textarea
+    id: text
+    attributes:
+      label: 原始句子
+      description: 只填写出现问题的最小完整句子。
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: 问题类型
+      options:
+        - 读音错误
+        - 断句错误
+        - 音色不合适
+        - 语速不合适
+        - 停顿异常
+        - 中英文切换
+        - 其他
+    validations:
+      required: true
+  - type: input
+    id: voice
+    attributes:
+      label: 音色与语速
+      placeholder: 晓晓 + Jenny，1.0x
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际听感
+      description: 写清错误读音、异常停顿或发生位置。
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 期望听感
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: 版本与环境
+      placeholder: v0.8.0 / Windows / Edge TTS
+    validations:
+      required: true

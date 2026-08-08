@@ -5,6 +5,7 @@ import { DeleteBookDialog } from "./components/DeleteBookDialog";
 import { LogoutDialog } from "./components/LogoutDialog";
 import { TtsSettingsDialog } from "./components/TtsSettingsDialog";
 import { useAdminAudit } from "./hooks/useAdminAudit";
+import { useAdminCache } from "./hooks/useAdminCache";
 import { useAdminJobs } from "./hooks/useAdminJobs";
 import { useAdminReview } from "./hooks/useAdminReview";
 import { useAdminSystem } from "./hooks/useAdminSystem";
@@ -34,6 +35,7 @@ export function App() {
   const adminSystem = useAdminSystem(auth.currentUser?.is_admin ?? false, setError);
   const adminUsers = useAdminUsers(auth.currentUser?.is_admin ?? false, setError);
   const adminAudit = useAdminAudit(auth.currentUser?.is_admin ?? false, setError);
+  const adminCache = useAdminCache(auth.currentUser?.is_admin ?? false, setError);
 
   const selectedBook = useMemo(
     () => books.books.find((book) => book.id === player.selectedBookId) ?? null,
@@ -190,6 +192,7 @@ export function App() {
       {isAdminPage ? (
         <AdminReviewPage
           audit={adminAudit}
+          cache={adminCache}
           currentUser={auth.currentUser}
           error={error}
           jobs={adminJobs}

@@ -1,6 +1,6 @@
 # Listen Book
 
-家庭读书/听书 Web 应用，当前验收版本为 `v0.7.0`：面向本地自用和家庭局域网使用，优先保证上传、解析、朗读、缓存、进度恢复、登录和管理员审核这条主流程稳定。
+家庭读书/听书 Web 应用，当前验收版本为 `v0.8.0`：面向本地自用和家庭局域网使用，优先保证上传、解析、朗读、缓存、进度恢复、登录、管理员审核和数据可恢复这条主流程稳定。
 
 ## 当前能做什么
 
@@ -17,6 +17,9 @@
 - 15/30/60 分钟及“本章结束”睡眠定时器，刷新后保持原截止时间
 - 每个账号可独立选择中文音色、英文音色和 0.8x–1.2x 语速
 - 音色与语速参与后台任务和缓存键，不同朗读偏好不会串用音频
+- PostgreSQL、上传文件、解析结果和音频缓存一体化备份、校验与恢复
+- 管理后台音频缓存容量统计、按书清理和过期缓存清理
+- GitHub Actions 自动执行后端测试、Ruff 和前端构建
 - 浏览器 E2E 和后端 API 自动化测试
 - 注册、登录、当前用户和退出登录
 - 独立登录/注册页，未登录不能访问书库和审批
@@ -38,7 +41,7 @@
 - 成功任务默认保留 30 天，由 worker 定期清理；失败任务继续保留供管理员处理
 - 管理员任务中心：按状态查看任务、失败原因和尝试次数，并可手动重试
 - 系统启动诊断：检查数据库、迁移、存储权限、会话密钥、管理员配置和 Worker 心跳
-- 管理后台五个视图：系统状态、书籍审核、用户管理、任务队列和操作审计
+- 管理后台六个视图：系统状态、书籍审核、用户管理、任务队列、缓存维护和操作审计
 - 用户搜索、筛选、分页、启停账号、管理员授权和上传记录查看
 - 书籍搜索、选择和批量批准/拒绝，每本书保留独立审批记录
 - 管理员权限操作审计，以及当前账号、bootstrap 管理员和最后管理员保护
@@ -52,7 +55,7 @@
 
 ## 稳定版本验收
 
-`v0.7.0` 的验收目标：
+`v0.8.0` 的验收目标：
 
 1. 本地服务可稳定启动。
 2. 管理员可上传一本 TXT/EPUB 并自动发布。
@@ -71,6 +74,8 @@
 15. 当前句结束后可自动播放下一句并跨章节继续，章节导航和高亮滚动保持同步。
 16. 睡眠定时器可按分钟或本章结束停止，分钟定时刷新后不会重新开始计时。
 17. 每个账号的中英文音色和语速可保存、重新登录后恢复，并使用独立音频缓存。
+18. 备份归档可通过哈希校验，恢复操作需要停服并显式确认。
+19. 管理员可查看音频缓存占用并安全清理，自动清理不会删除书籍和阅读进度。
 
 前端已按职责拆分为 `pages/`、`components/` 和 `hooks/`；`App.tsx` 只负责路由和跨模块编排，后续功能不再继续集中堆叠到单文件。
 
@@ -136,6 +141,21 @@ http://127.0.0.1:5173/
 
 ```bat
 scripts\stop-dev.bat
+```
+
+创建并校验备份（先停止开发服务）：
+
+```powershell
+.venv\Scripts\python.exe scripts\create_backup.py
+.venv\Scripts\python.exe scripts\verify_backup.py backups\listen-book-YYYYMMDD-HHMMSS.zip
+```
+
+恢复备份（会替换当前数据库和 `storage`）：
+
+```powershell
+.venv\Scripts\python.exe scripts\restore_backup.py backups\listen-book-YYYYMMDD-HHMMSS.zip --confirm RESTORE
+cd backend
+..\.venv\Scripts\alembic.exe upgrade head
 ```
 
 ## PostgreSQL
@@ -214,5 +234,7 @@ npm run test:e2e:sqlite
 - v0.5.1 TTS 验收：[docs/v0.5.1-acceptance.md](docs/v0.5.1-acceptance.md)
 - v0.6.0 播放验收：[docs/v0.6.0-acceptance.md](docs/v0.6.0-acceptance.md)
 - v0.7.0 朗读设置验收：[docs/v0.7.0-acceptance.md](docs/v0.7.0-acceptance.md)
+- v0.8.0 运维验收：[docs/v0.8.0-acceptance.md](docs/v0.8.0-acceptance.md)
 - TTS 评测说明：[docs/tts-evaluation.md](docs/tts-evaluation.md)
+- TTS 问题流程：[docs/tts-feedback.md](docs/tts-feedback.md)
 - 项目交接记忆：[docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md)
