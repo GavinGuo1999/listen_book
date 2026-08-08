@@ -24,7 +24,7 @@ def main() -> int:
 
         upload = client.post(
             "/api/books",
-            files={"file": (f"{title}.txt", "第一句。第二句。".encode("utf-8"), "text/plain")},
+            files={"file": (f"{title}.txt", "第一句。第二句。".encode(), "text/plain")},
         )
         upload.raise_for_status()
         book_id = upload.json()["id"]
@@ -56,7 +56,11 @@ def main() -> int:
     return 0
 
 
-def wait_for_book_ready(client: httpx.Client, book_id: str, timeout_seconds: float) -> dict[str, Any]:
+def wait_for_book_ready(
+    client: httpx.Client,
+    book_id: str,
+    timeout_seconds: float,
+) -> dict[str, Any]:
     deadline = time.monotonic() + timeout_seconds
     last_status = "unknown"
 

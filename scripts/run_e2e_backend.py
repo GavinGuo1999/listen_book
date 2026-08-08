@@ -3,7 +3,6 @@ from __future__ import annotations
 import threading
 
 import uvicorn
-
 from e2e_env import configure_e2e_environment
 
 

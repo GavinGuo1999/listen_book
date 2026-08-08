@@ -155,7 +155,8 @@ def render_index(report: dict[str, Any]) -> str:
             f"<td>{html.escape(case['text'])}</td>"
             f"<td>{html.escape(' → '.join(segment['voice'] for segment in case['segments']))}<br>"
             f"{html.escape(case['rate'])} / {html.escape(case['pitch'])}</td>"
-            f'<td><audio controls preload="none" src="{html.escape(case["audio_file"])}"></audio></td>'
+            '<td><audio controls preload="none" '
+            f'src="{html.escape(case["audio_file"])}"></audio></td>'
             "</tr>"
         )
 

@@ -11,8 +11,8 @@ from app.core.config import settings
 
 try:
     from .backup_common import (
-        find_postgres_tool,
         ensure_web_services_stopped,
+        find_postgres_tool,
         postgres_command_env,
         postgres_connection_args,
         read_and_verify_manifest,
@@ -21,8 +21,8 @@ try:
     )
 except ImportError:
     from backup_common import (
-        find_postgres_tool,
         ensure_web_services_stopped,
+        find_postgres_tool,
         postgres_command_env,
         postgres_connection_args,
         read_and_verify_manifest,

@@ -1,9 +1,8 @@
-from sqlalchemy import delete
-
 from app.core.config import PROJECT_ROOT, settings
 from app.db.base import Base
 from app.db.session import SessionLocal
 from app.services.auth import bootstrap_admin_user
+from sqlalchemy import delete
 
 
 def main() -> None:

@@ -15,8 +15,8 @@ def main() -> None:
         f'Content-Disposition: form-data; name="file"; filename="{path.name}"\r\n'
         "Content-Type: text/plain\r\n"
         "\r\n"
-    ).encode("utf-8")
-    footer = f"\r\n--{boundary}--\r\n".encode("utf-8")
+    ).encode()
+    footer = f"\r\n--{boundary}--\r\n".encode()
     body = header + path.read_bytes() + footer
 
     request = urllib.request.Request(

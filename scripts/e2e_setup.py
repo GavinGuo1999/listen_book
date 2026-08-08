@@ -5,11 +5,10 @@ from pathlib import Path
 
 from alembic import command
 from alembic.config import Config
+from e2e_env import BACKEND_DIR, REPO_ROOT, configure_e2e_environment, maintenance_database_url
 from sqlalchemy import create_engine, delete, text
 from sqlalchemy.engine import make_url
 from sqlalchemy.exc import ProgrammingError
-
-from e2e_env import BACKEND_DIR, REPO_ROOT, configure_e2e_environment, maintenance_database_url
 
 
 def main() -> None:
