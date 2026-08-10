@@ -230,23 +230,25 @@ def run_forever(
     process_id = os.getpid()
     worker_id = worker_id or f"{hostname}:{process_id}:{uuid4().hex[:8]}"
     worker_started_at = datetime.now(UTC)
+    heartbeat_thread = threading.Thread(
+        target=_run_worker_heartbeat_loop,
+        kwargs={
+            "stop_event": stop_event,
+            "interval_seconds": heartbeat_interval_seconds,
+            "worker_id": worker_id,
+            "hostname": hostname,
+            "process_id": process_id,
+            "started_at": worker_started_at,
+        },
+        name="listen-book-heartbeat",
+        daemon=True,
+    )
+    heartbeat_thread.start()
     next_cleanup_at = 0.0
     next_audio_cleanup_at = 0.0
-    next_heartbeat_at = 0.0
     logger.info("Listen Book worker started")
     while not stop_event.is_set():
         started = monotonic()
-        if started >= next_heartbeat_at:
-            try:
-                publish_worker_heartbeat(
-                    worker_id=worker_id,
-                    hostname=hostname,
-                    process_id=process_id,
-                    started_at=worker_started_at,
-                )
-            except Exception:
-                logger.exception("Worker heartbeat update failed")
-            next_heartbeat_at = started + heartbeat_interval_seconds
         if started >= next_cleanup_at:
             try:
                 deleted_count = cleanup_expired_completed_jobs()
@@ -279,6 +281,7 @@ def run_forever(
             stop_event.wait(poll_interval_seconds)
         elif monotonic() - started < 0.01:
             stop_event.wait(0.01)
+    heartbeat_thread.join(timeout=heartbeat_interval_seconds + 1)
     logger.info("Listen Book worker stopped")
 
 
@@ -293,6 +296,28 @@ def cleanup_expired_audio_cache_files():
             db,
             retention_days=settings.audio_cache_retention_days,
         )
+
+
+def _run_worker_heartbeat_loop(
+    *,
+    stop_event: threading.Event,
+    interval_seconds: int,
+    worker_id: str,
+    hostname: str,
+    process_id: int,
+    started_at: datetime,
+) -> None:
+    while not stop_event.is_set():
+        try:
+            publish_worker_heartbeat(
+                worker_id=worker_id,
+                hostname=hostname,
+                process_id=process_id,
+                started_at=started_at,
+            )
+        except Exception:
+            logger.exception("Worker heartbeat update failed")
+        stop_event.wait(interval_seconds)
 
 
 def publish_worker_heartbeat(

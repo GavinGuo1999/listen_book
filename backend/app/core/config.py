@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     bootstrap_admin_username: str | None = None
     bootstrap_admin_password: str | None = None
     storage_root: Path = Field(default=PROJECT_ROOT / "storage")
+    backups_dir: Path = Field(default=PROJECT_ROOT / "backups")
     job_retention_days: int = Field(default=30, ge=1)
     job_cleanup_interval_seconds: int = Field(default=3600, ge=60)
     audio_cache_retention_days: int = Field(default=30, ge=1)
@@ -32,9 +33,9 @@ class Settings(BaseSettings):
         validation_alias="LISTEN_BOOK_CORS_ORIGINS",
     )
 
-    @field_validator("storage_root")
+    @field_validator("storage_root", "backups_dir")
     @classmethod
-    def resolve_storage_root(cls, value: Path) -> Path:
+    def resolve_data_path(cls, value: Path) -> Path:
         if value.is_absolute():
             return value.resolve()
         return (PROJECT_ROOT / "backend" / value).resolve()
@@ -54,10 +55,6 @@ class Settings(BaseSettings):
     @cached_property
     def audio_dir(self) -> Path:
         return self.storage_root / "audio"
-
-    @cached_property
-    def backups_dir(self) -> Path:
-        return PROJECT_ROOT / "backups"
 
     def ensure_storage_dirs(self) -> None:
         self.uploads_dir.mkdir(parents=True, exist_ok=True)

@@ -1,6 +1,6 @@
 # Listen Book
 
-家庭读书/听书 Web 应用，当前验收版本为 `v0.8.0`：面向本地自用和家庭局域网使用，优先保证上传、解析、朗读、缓存、进度恢复、登录、管理员审核和数据可恢复这条主流程稳定。
+家庭读书/听书 Web 应用，当前验收版本为 `v0.8.1`：面向本地自用和家庭局域网使用，优先保证上传、解析、朗读、缓存、进度恢复、登录、管理员审核和数据可恢复这条主流程稳定。
 
 ## 当前能做什么
 
@@ -55,7 +55,7 @@
 
 ## 稳定版本验收
 
-`v0.8.0` 的验收目标：
+`v0.8.1` 的验收目标：
 
 1. 本地服务可稳定启动。
 2. 管理员可上传一本 TXT/EPUB 并自动发布。
@@ -158,6 +158,25 @@ cd backend
 ..\.venv\Scripts\alembic.exe upgrade head
 ```
 
+## Docker 部署
+
+Docker Desktop 启动后，首次迁移已有 Windows 数据：
+
+```powershell
+scripts\stop-dev.bat
+.\scripts\docker-deploy.ps1 `
+  -RestoreArchive .\backups\listen-book-YYYYMMDD-HHMMSS.zip `
+  -SourceStorageRoot D:\listen_book\storage
+```
+
+后续更新或重新构建：
+
+```powershell
+.\scripts\docker-deploy.ps1
+```
+
+默认入口为 `http://127.0.0.1:8090/`。数据库和 API 不向宿主机暴露；Docker 数据保存在忽略目录 `docker-data/`，本地密钥保存在忽略文件 `.env.docker`。详细操作见 [Docker 部署说明](docs/docker-deployment.md)。
+
 ## PostgreSQL
 
 默认连接串见 `.env.example`：
@@ -235,6 +254,7 @@ npm run test:e2e:sqlite
 - v0.6.0 播放验收：[docs/v0.6.0-acceptance.md](docs/v0.6.0-acceptance.md)
 - v0.7.0 朗读设置验收：[docs/v0.7.0-acceptance.md](docs/v0.7.0-acceptance.md)
 - v0.8.0 运维验收：[docs/v0.8.0-acceptance.md](docs/v0.8.0-acceptance.md)
+- Docker 部署说明：[docs/docker-deployment.md](docs/docker-deployment.md)
 - TTS 评测说明：[docs/tts-evaluation.md](docs/tts-evaluation.md)
 - TTS 问题流程：[docs/tts-feedback.md](docs/tts-feedback.md)
 - 项目交接记忆：[docs/PROJECT_MEMORY.md](docs/PROJECT_MEMORY.md)

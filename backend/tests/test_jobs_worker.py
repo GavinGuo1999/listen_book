@@ -1,3 +1,4 @@
+import threading
 from datetime import UTC, datetime, timedelta
 
 from fastapi.testclient import TestClient
@@ -206,3 +207,33 @@ def login(client: TestClient, username: str) -> str:
 
 def auth_headers(token: str) -> dict[str, str]:
     return {"Authorization": f"Bearer {token}"}
+
+
+def test_worker_heartbeat_loop_runs_independently(monkeypatch) -> None:
+    stop_event = threading.Event()
+    calls = []
+
+    def record_heartbeat(**kwargs) -> None:
+        calls.append(kwargs)
+        stop_event.set()
+
+    monkeypatch.setattr(jobs, "publish_worker_heartbeat", record_heartbeat)
+    started_at = datetime.now(UTC)
+
+    jobs._run_worker_heartbeat_loop(
+        stop_event=stop_event,
+        interval_seconds=1,
+        worker_id="test-worker",
+        hostname="test-host",
+        process_id=123,
+        started_at=started_at,
+    )
+
+    assert calls == [
+        {
+            "worker_id": "test-worker",
+            "hostname": "test-host",
+            "process_id": 123,
+            "started_at": started_at,
+        }
+    ]

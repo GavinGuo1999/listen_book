@@ -207,6 +207,30 @@ def test_admin_system_status_reports_checks_and_online_worker(
     assert payload["workers"][0]["is_online"] is True
 
 
+def test_system_status_accepts_existing_admin_without_bootstrap_password(
+    client: TestClient,
+    db_session: Session,
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(settings, "bootstrap_admin_username", None)
+    monkeypatch.setattr(settings, "bootstrap_admin_password", None)
+    admin_token = create_admin(client, db_session, "database-admin")
+
+    response = client.get(
+        "/api/admin/system/status",
+        headers=auth_headers(admin_token),
+    )
+
+    assert response.status_code == 200
+    checks = {check["key"]: check for check in response.json()["checks"]}
+    assert checks["admin_password"] == {
+        "key": "admin_password",
+        "label": "管理员启动配置",
+        "status": "ok",
+        "message": "使用数据库中的管理员账号",
+    }
+
+
 def create_admin(client: TestClient, db_session: Session, username: str) -> str:
     bootstrap_admin_user(db_session, username=username, password="secret123")
     response = client.post(

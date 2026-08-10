@@ -1,0 +1,87 @@
+name: listen-book
+
+x-backend-environment: &backend-environment
+  LISTEN_BOOK_DATABASE_URL: postgresql+psycopg://${LISTEN_BOOK_POSTGRES_USER}:${LISTEN_BOOK_POSTGRES_PASSWORD}@db:5432/${LISTEN_BOOK_POSTGRES_DB}
+  LISTEN_BOOK_SECRET_KEY: ${LISTEN_BOOK_SECRET_KEY}
+  LISTEN_BOOK_STORAGE_ROOT: /data/storage
+  LISTEN_BOOK_BACKUPS_DIR: /data/backups
+  LISTEN_BOOK_CORS_ORIGINS: http://localhost:${LISTEN_BOOK_PORT:-8090},http://127.0.0.1:${LISTEN_BOOK_PORT:-8090}
+  LISTEN_BOOK_SESSION_COOKIE_SECURE: "false"
+  LISTEN_BOOK_AUDIO_CACHE_RETENTION_DAYS: ${LISTEN_BOOK_AUDIO_CACHE_RETENTION_DAYS:-30}
+  LISTEN_BOOK_AUDIO_CACHE_CLEANUP_INTERVAL_SECONDS: ${LISTEN_BOOK_AUDIO_CACHE_CLEANUP_INTERVAL_SECONDS:-3600}
+
+x-backend-service: &backend-service
+  build:
+    context: .
+    dockerfile: docker/backend.Dockerfile
+  environment: *backend-environment
+  volumes:
+    - ./docker-data:/data
+    - ./backups:/imports:ro
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_DB: ${LISTEN_BOOK_POSTGRES_DB}
+      POSTGRES_USER: ${LISTEN_BOOK_POSTGRES_USER}
+      POSTGRES_PASSWORD: ${LISTEN_BOOK_POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  migrate:
+    <<: *backend-service
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: "no"
+
+  api:
+    <<: *backend-service
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+  worker:
+    <<: *backend-service
+    command: ["python", "-m", "app.workers.jobs"]
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  web:
+    build:
+      context: .
+      dockerfile: docker/web.Dockerfile
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${LISTEN_BOOK_BIND_ADDRESS:-127.0.0.1}:${LISTEN_BOOK_PORT:-8090}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1/"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+    restart: unless-stopped
+
+volumes:
+  postgres-data:

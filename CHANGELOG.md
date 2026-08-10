@@ -1,5 +1,17 @@
 # Changelog
 
+## v0.8.1 - 2026-08-10
+
+- 新增 Docker Compose 正式部署，包含 PostgreSQL 18、API、Worker 和 Nginx Web。
+- Docker 只向本机暴露 Web 端口，数据库和 API 保持在内部网络。
+- 新增随机 Docker 密钥初始化、一键构建、备份恢复和 Windows 路径转换脚本。
+- 支持把已有 Windows 数据完整迁移到容器存储，并校验书籍和音频文件是否缺失。
+- 前端使用正式静态构建，Nginx 提供 SPA 路由、API 反向代理和 50 MiB 上传限制。
+- PostgreSQL、API 和 Web 增加容器健康检查，服务设置为 Docker 启动后自动恢复。
+- Worker 心跳改为独立线程更新，首次扫描大量音频缓存时不再被系统诊断误判为离线。
+- 备份目录支持通过环境变量配置，容器内可直接创建和校验完整备份。
+- 修复开发服务停止脚本误识别当前终端以及无法停止子 Worker 的问题。
+
 ## v0.8.0 - 2026-08-09
 
 - 新增 PostgreSQL 与 storage 一体化备份、哈希校验和显式确认恢复脚本。

@@ -26,11 +26,12 @@ DEFAULT_ADMIN_PASSWORDS = {"change-me-admin-password", "change-me"}
 def read_system_status(db: Session, *, now: datetime | None = None) -> SystemStatusRead:
     now = now or datetime.now(UTC)
     checks: list[SystemCheckRead] = []
+    has_active_admin = False
 
     database_ok = _check_database(db, checks)
     if database_ok:
         _check_migrations(db, checks)
-        _check_admin_account(db, checks)
+        has_active_admin = _check_admin_account(db, checks)
     else:
         checks.append(
             _check("migrations", "数据库迁移", "error", "数据库不可用，无法检查迁移版本")
@@ -41,7 +42,7 @@ def read_system_status(db: Session, *, now: datetime | None = None) -> SystemSta
 
     _check_storage(checks)
     _check_secret_key(checks)
-    _check_admin_password(checks)
+    _check_admin_password(checks, has_active_admin=has_active_admin)
     workers = _check_workers(db, checks, now=now) if database_ok else []
 
     overall_status = "ok"
@@ -100,7 +101,7 @@ def _check_migrations(db: Session, checks: list[SystemCheckRead]) -> None:
         )
 
 
-def _check_admin_account(db: Session, checks: list[SystemCheckRead]) -> None:
+def _check_admin_account(db: Session, checks: list[SystemCheckRead]) -> bool:
     active_admins = db.scalar(
         select(func.count(User.id)).where(
             User.is_admin.is_(True),
@@ -109,8 +110,9 @@ def _check_admin_account(db: Session, checks: list[SystemCheckRead]) -> None:
     )
     if active_admins:
         checks.append(_check("admin", "管理员账号", "ok", f"{active_admins} 个启用中的管理员"))
-    else:
-        checks.append(_check("admin", "管理员账号", "error", "没有启用中的管理员"))
+        return True
+    checks.append(_check("admin", "管理员账号", "error", "没有启用中的管理员"))
+    return False
 
 
 def _check_storage(checks: list[SystemCheckRead]) -> None:
@@ -138,12 +140,21 @@ def _check_secret_key(checks: list[SystemCheckRead]) -> None:
         checks.append(_check("secret_key", "会话密钥", "ok", "已配置非默认密钥"))
 
 
-def _check_admin_password(checks: list[SystemCheckRead]) -> None:
+def _check_admin_password(
+    checks: list[SystemCheckRead],
+    *,
+    has_active_admin: bool,
+) -> None:
     password = settings.bootstrap_admin_password
     if not settings.bootstrap_admin_username or not password:
-        checks.append(
-            _check("admin_password", "管理员启动配置", "warning", "未配置 bootstrap 管理员")
-        )
+        if has_active_admin:
+            checks.append(
+                _check("admin_password", "管理员启动配置", "ok", "使用数据库中的管理员账号")
+            )
+        else:
+            checks.append(
+                _check("admin_password", "管理员启动配置", "warning", "未配置 bootstrap 管理员")
+            )
     elif password in DEFAULT_ADMIN_PASSWORDS:
         checks.append(
             _check("admin_password", "管理员启动配置", "warning", "仍在使用示例管理员密码")
